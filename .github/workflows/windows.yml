@@ -1,0 +1,37 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test -v ./...
+      - run: go vet ./...
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" -o dist/QQChatCleaner.exe .
+      - name: Smoke-test window and conversion
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath ".\dist\QQChatCleaner.exe" -ArgumentList "--smoke-test" -PassThru
+          if (-not $app.WaitForExit(20000)) { $app.Kill(); throw 'GUI smoke test timed out' }
+          if ($app.ExitCode -ne 0) { throw "GUI smoke test failed: $($app.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QQChatCleaner-Windows-x64
+          path: dist/QQChatCleaner.exe
+          if-no-files-found: error
